@@ -50,18 +50,13 @@ export default function OnboardingPage() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) throw new Error('Não autenticado')
 
-      const { data: invitation, error: invError } = await supabase
-        .from('invitations').select('*')
-        .eq('token', inviteToken.trim()).eq('status', 'pending')
-        .gt('expires_at', new Date().toISOString()).single()
-      if (invError || !invitation) throw new Error('Convite inválido ou expirado')
+      // Chamamos uma função segura (RPC) no banco de dados para validar o convite
+      // Isso evita o erro de permissão (RLS) ao tentar ler a tabela invitations
+      const { data: householdId, error: invError } = await supabase
+        .rpc('accept_invitation', { p_token: inviteToken.trim() })
+        
+      if (invError) throw new Error(invError.message || 'Convite inválido ou expirado')
 
-      const { error: memberError } = await supabase
-        .from('household_members')
-        .insert({ household_id: invitation.household_id, user_id: user.id, role: 'member' })
-      if (memberError) throw memberError
-
-      await supabase.from('invitations').update({ status: 'accepted' }).eq('id', invitation.id)
       router.push('/dashboard'); router.refresh()
     } catch (err: any) { setError(err.message) }
     finally { setLoading(false) }
